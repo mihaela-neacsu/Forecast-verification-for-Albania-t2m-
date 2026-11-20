@@ -1,7 +1,8 @@
-
 #!/usr/bin/env python3
 
+from datetime import datetime
 from pathlib import Path
+import argparse
 import json
 
 import numpy as np
@@ -103,16 +104,9 @@ def draw_romania_boundary(ax, geometry):
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-ECMWF_FILE = (
-    BASE_DIR / "data" / "ecmwf" /
-    "ecmwf_2t_valid_20260601_run_00.grib"
-)
-
+ECMWF_DIR = BASE_DIR / "data" / "ecmwf"
 EOBS_DIR = BASE_DIR / "data" / "eobs"
 OUTPUT_DIR = BASE_DIR / "output"
-
-VALID_DATE = "2026-06-01"
 
 # Domeniul geografic, cu o mica margine pentru interpolare
 LAT_MIN = 43.3
@@ -121,16 +115,32 @@ LON_MIN = 19.8
 LON_MAX = 30.7
 
 
+def parse_valid_date(value):
+    """Valideaza data primita din linia de comanda (format YYYY-MM-DD)."""
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "Data trebuie sa fie valida si in formatul YYYY-MM-DD (ex. 2026-06-01)."
+        ) from exc
+
+
 # --------------------------------------------------
 # CITIRE ECMWF
 # --------------------------------------------------
 
-def read_ecmwf():
+def read_ecmwf(valid_date):
 
     print("Citire ECMWF...")
 
+    date_compact = valid_date.strftime("%Y%m%d")
+    ecmwf_file = ECMWF_DIR / f"ecmwf_2t_valid_{date_compact}_run_00.grib"
+
+    if not ecmwf_file.exists():
+        raise FileNotFoundError(f"Nu exista fisierul ECMWF: {ecmwf_file}")
+
     ds = xr.open_dataset(
-        ECMWF_FILE,
+        ecmwf_file,
         engine="cfgrib",
         backend_kwargs={"indexpath": ""}
     )
@@ -155,7 +165,7 @@ def read_ecmwf():
 # CITIRE E-OBS
 # --------------------------------------------------
 
-def read_eobs():
+def read_eobs(valid_date):
 
     print("Identificare fisier E-OBS...")
 
@@ -180,7 +190,7 @@ def read_eobs():
     # Selectam ziua si o zona usor mai larga
     # decat domeniul ECMWF, pentru interpolare
     tg = ds["tg"].sel(
-        time=VALID_DATE,
+        time=valid_date.isoformat(),
         latitude=slice(LAT_MIN, LAT_MAX),
         longitude=slice(LON_MIN, LON_MAX)
     )
@@ -217,7 +227,7 @@ def align_grids(ecmwf, eobs):
 # CALCUL INDICATORI
 # --------------------------------------------------
 
-def calculate_metrics(ecmwf, eobs):
+def calculate_metrics(ecmwf, eobs, valid_date):
 
     print("Calcul indicatori statistici...")
 
@@ -243,7 +253,7 @@ def calculate_metrics(ecmwf, eobs):
     correlation = float(pearsonr(model, obs).statistic)
 
     metrics = {
-        "valid_date": VALID_DATE,
+        "valid_date": valid_date.isoformat(),
         "variable": "2m_temperature",
         "n_points": int(len(model)),
         "bias_C": bias,
@@ -259,18 +269,20 @@ def calculate_metrics(ecmwf, eobs):
 # SALVARE REZULTATE
 # --------------------------------------------------
 
-def save_results(ecmwf, eobs, metrics):
+def save_results(ecmwf, eobs, metrics, valid_date):
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    date_compact = valid_date.strftime("%Y%m%d")
 
     # JSON cu indicatorii
-    json_file = OUTPUT_DIR / "verification_metrics.json"
+    json_file = OUTPUT_DIR / f"verification_metrics_{date_compact}.json"
 
     with open(json_file, "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=4, ensure_ascii=False)
 
     # CSV cu valorile din fiecare punct al grilei
     df = pd.DataFrame({
+        "valid_date": valid_date.isoformat(),
         "latitude": ecmwf.latitude.values.repeat(
             len(ecmwf.longitude)
         ),
@@ -284,7 +296,7 @@ def save_results(ecmwf, eobs, metrics):
 
     df["error_C"] = df["ECMWF_C"] - df["EOBS_C"]
 
-    csv_file = OUTPUT_DIR / "verification_grid.csv"
+    csv_file = OUTPUT_DIR / f"verification_grid_{date_compact}.csv"
     df.to_csv(csv_file, index=False)
 
     print("Rezultate salvate:")
@@ -296,7 +308,7 @@ def save_results(ecmwf, eobs, metrics):
 # HARTA COMPARATIVA
 # --------------------------------------------------
 
-def create_plot(ecmwf, eobs, romania):
+def create_plot(ecmwf, eobs, romania, valid_date):
 
     print("Generare harta...")
 
@@ -322,13 +334,13 @@ def create_plot(ecmwf, eobs, romania):
             data.values,
             shading="auto"
         )
-         
+
         draw_romania_boundary(ax, romania)
 
         ax.set_xlim(20, 30)
         ax.set_ylim(43.5, 48.5)
-        ax.set_aspect("equal")  
-  
+        ax.set_aspect("equal")
+
         ax.set_title(title, fontsize=9)
         ax.set_xlabel("Longitudine")
         ax.set_ylabel("Latitudine")
@@ -336,11 +348,12 @@ def create_plot(ecmwf, eobs, romania):
         fig.colorbar(image, ax=ax, shrink=0.8)
 
     fig.suptitle(
-        f"ECMWF vs E-OBS | {VALID_DATE}",
+        f"ECMWF vs E-OBS | {valid_date.isoformat()}",
         fontsize=13
     )
 
-    output_file = OUTPUT_DIR / "verification_map.png"
+    date_compact = valid_date.strftime("%Y%m%d")
+    output_file = OUTPUT_DIR / f"verification_map_{date_compact}.png"
 
     fig.savefig(output_file, dpi=180)
     plt.close(fig)
@@ -354,10 +367,20 @@ def create_plot(ecmwf, eobs, romania):
 
 def main():
 
+    parser = argparse.ArgumentParser(
+        description="Compara temperatura ECMWF si E-OBS pentru o zi specificata."
+    )
+    parser.add_argument(
+        "valid_date",
+        type=parse_valid_date,
+        help="Data de validitate in format YYYY-MM-DD (ex. 2026-06-01)."
+    )
+    valid_date = parser.parse_args().valid_date
+
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    ecmwf = read_ecmwf()
-    eobs = read_eobs()
+    ecmwf = read_ecmwf(valid_date)
+    eobs = read_eobs(valid_date)
 
     eobs_interp = align_grids(ecmwf, eobs)
     # Identificam granita Romaniei
@@ -370,20 +393,20 @@ def main():
     ecmwf = ecmwf.where(mask)
     eobs_interp = eobs_interp.where(mask)
 
-    
-
     metrics, _ = calculate_metrics(
         ecmwf,
-        eobs_interp
+        eobs_interp,
+        valid_date
     )
 
     save_results(
         ecmwf,
         eobs_interp,
-        metrics
+        metrics,
+        valid_date
     )
 
-    create_plot(ecmwf, eobs_interp, romania)
+    create_plot(ecmwf, eobs_interp, romania, valid_date)
 
     print("\nREZULTATE VALIDARE")
     print("------------------")
@@ -396,4 +419,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
