@@ -1,0 +1,5 @@
+python download_ecmwf_modif.py --valid-date 2026-11-18 --run 00
+
+
+python download_ecmwf_archive.py --valid-date 2026-06-01 --run 00
+
