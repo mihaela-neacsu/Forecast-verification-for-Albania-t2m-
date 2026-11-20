@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 import matplotlib.pyplot as plt
+from matplotlib.colors import TwoSlopeNorm
 from scipy.stats import pearsonr
 
 import cartopy.io.shapereader as shpreader
@@ -314,38 +315,85 @@ def create_plot(ecmwf, eobs, romania, valid_date):
 
     difference = ecmwf - eobs
 
+    # Limitele comune pentru primele doua harti
+    temperature_values = np.concatenate([
+        np.asarray(ecmwf.values).ravel(),
+        np.asarray(eobs.values).ravel()
+    ])
+    temperature_values = temperature_values[np.isfinite(temperature_values)]
+
+    if len(temperature_values) == 0:
+        raise ValueError("Nu exista valori finite pentru temperaturi.")
+
+    temperature_min = float(np.nanmin(temperature_values))
+    temperature_max = float(np.nanmax(temperature_values))
+
+    # Limite simetrice pentru biasul de-a lungul valorii zero
+    difference_values = np.asarray(difference.values).ravel()
+    difference_values = difference_values[np.isfinite(difference_values)]
+
+    if len(difference_values) == 0:
+        raise ValueError("Nu exista valori finite pentru diferenta ECMWF - E-OBS.")
+
+    difference_limit = float(np.nanmax(np.abs(difference_values)))
+    if difference_limit == 0:
+        difference_limit = 1.0
+
     fig, axes = plt.subplots(
         1, 3,
         figsize=(17, 5),
         constrained_layout=True
     )
 
-    plots = [
+    # Primele doua harti: aceeasi palette, aceleasi limite
+    for ax, (data, title) in zip(axes[:2], [
         (ecmwf, "ECMWF - temperatura medie aproximata (°C)"),
-        (eobs, "E-OBS - temperatura medie zilnica (°C)"),
-        (difference, "Bias spatial ECMWF - E-OBS (°C)")
-    ]
-
-    for ax, (data, title) in zip(axes, plots):
-
+        (eobs, "E-OBS - temperatura medie zilnica (°C)")
+    ]):
         image = ax.pcolormesh(
             data.longitude,
             data.latitude,
             data.values,
-            shading="auto"
+            shading="auto",
+            cmap="turbo",
+            vmin=temperature_min,
+            vmax=temperature_max
         )
 
         draw_romania_boundary(ax, romania)
-
         ax.set_xlim(20, 30)
         ax.set_ylim(43.5, 48.5)
         ax.set_aspect("equal")
-
         ax.set_title(title, fontsize=9)
         ax.set_xlabel("Longitudine")
         ax.set_ylabel("Latitudine")
 
         fig.colorbar(image, ax=ax, shrink=0.8)
+
+    # A treia harta: albastru-negativ, alb-la-zero, rosu-pozitiv
+    difference_axis = axes[2]
+    difference_image = difference_axis.pcolormesh(
+        difference.longitude,
+        difference.latitude,
+        difference.values,
+        shading="auto",
+        cmap="RdBu_r",
+        norm=TwoSlopeNorm(
+            vmin=-difference_limit,
+            vcenter=0.0,
+            vmax=difference_limit
+        )
+    )
+
+    draw_romania_boundary(difference_axis, romania)
+    difference_axis.set_xlim(20, 30)
+    difference_axis.set_ylim(43.5, 48.5)
+    difference_axis.set_aspect("equal")
+    difference_axis.set_title("Bias spatial ECMWF - E-OBS (°C)", fontsize=9)
+    difference_axis.set_xlabel("Longitudine")
+    difference_axis.set_ylabel("Latitudine")
+
+    fig.colorbar(difference_image, ax=difference_axis, shrink=0.8)
 
     fig.suptitle(
         f"ECMWF vs E-OBS | {valid_date.isoformat()}",
