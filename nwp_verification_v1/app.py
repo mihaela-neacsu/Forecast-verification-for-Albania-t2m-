@@ -356,7 +356,101 @@ if valid.empty:
     st.warning("Nu exista puncte valide pentru afisare.")
     st.stop()
 
+# --------------------------------------------------
+# VALORI PENTRU COORDONATE INTRODUSE
+# --------------------------------------------------
 
+st.divider()
+st.subheader("Valori pentru coordonate")
+
+coord_col1, coord_col2, coord_col3 = st.columns(3)
+
+with coord_col1:
+    target_lat = st.number_input(
+        "Latitudine",
+        min_value=-90.0,
+        max_value=90.0,
+        value=45.0,
+        step=0.01,
+        format="%.4f"
+    )
+
+with coord_col2:
+    target_lon = st.number_input(
+        "Longitudine",
+        min_value=-180.0,
+        max_value=180.0,
+        value=25.0,
+        step=0.01,
+        format="%.4f"
+    )
+
+with coord_col3:
+    method = st.selectbox(
+        "Metoda",
+        ["Cel mai apropiat punct", "Interpolare din 4 puncte"]
+    )
+
+# Distanța geografică aproximativă, calculată cu formula haversine.
+latitudes = np.radians(valid["latitude"].to_numpy(dtype=float))
+longitudes = np.radians(valid["longitude"].to_numpy(dtype=float))
+target_lat_rad = np.radians(target_lat)
+target_lon_rad = np.radians(target_lon)
+
+dlat = latitudes - target_lat_rad
+dlon = longitudes - target_lon_rad
+
+a = (
+    np.sin(dlat / 2) ** 2
+    + np.cos(target_lat_rad) * np.cos(latitudes) * np.sin(dlon / 2) ** 2
+)
+distances_km = 6371.0 * 2 * np.arcsin(np.sqrt(a))
+
+nearest_indices = np.argsort(distances_km)[:min(4, len(valid))]
+neighbors = valid.iloc[nearest_indices].copy()
+neighbors["distanta_km"] = distances_km[nearest_indices]
+
+value_columns = ["ECMWF_C", "EOBS_C", "error_C"]
+
+if method == "Cel mai apropiat punct":
+    estimated_values = neighbors.iloc[0][value_columns]
+    st.caption(
+        f"Punctul folosit este la {neighbors.iloc[0]['distanta_km']:.2f} km."
+    )
+else:
+    neighbor_distances = distances_km[nearest_indices]
+
+    # Dacă ținta coincide cu un punct al grilei, folosește direct valoarea lui.
+    exact_match = np.where(neighbor_distances < 1e-6)[0]
+
+    if len(exact_match):
+        estimated_values = neighbors.iloc[exact_match[0]][value_columns]
+    else:
+        weights = 1 / neighbor_distances**2
+        estimated_values = np.average(
+            neighbors[value_columns].to_numpy(dtype=float),
+            axis=0,
+            weights=weights
+        )
+        estimated_values = pd.Series(estimated_values, index=value_columns)
+
+    st.caption("Valorile sunt estimate prin ponderarea celor mai apropiate 4 puncte.")
+
+st.write({
+    "Latitudine": target_lat,
+    "Longitudine": target_lon,
+    "ECMWF (°C)": float(estimated_values["ECMWF_C"]),
+    "E-OBS (°C)": float(estimated_values["EOBS_C"]),
+    "Bias (°C)": float(estimated_values["error_C"]),
+})
+
+st.caption("Puncte de grilă luate în calcul:")
+st.dataframe(
+    neighbors[
+        ["latitude", "longitude", "distanta_km"] + value_columns
+    ],
+    use_container_width=True
+)
 # --------------------------------------------------
 # INDICATORI
 # --------------------------------------------------
