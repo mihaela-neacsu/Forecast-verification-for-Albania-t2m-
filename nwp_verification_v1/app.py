@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import json
 
@@ -42,7 +41,7 @@ SCORE_DEFINITIONS = {
             "It indicates systematic model overestimation or "
             "underestimation."
         ),
-        "formula": r"BIAS = \frac{1}{N}\sum_{i=1}^{N}(F_i-O_i)",
+        "formula": r"BIAS = \\frac{1}{N}\\sum_{i=1}^{N}(F_i-O_i)",
         "interpretation": (
             "A positive value indicates forecast overestimation. "
             "A negative value indicates forecast underestimation. "
@@ -57,7 +56,7 @@ SCORE_DEFINITIONS = {
             "Mean Absolute Error measures the average magnitude "
             "of forecast errors, without considering their direction."
         ),
-        "formula": r"MAE = \frac{1}{N}\sum_{i=1}^{N}|F_i-O_i|",
+        "formula": r"MAE = \\frac{1}{N}\\sum_{i=1}^{N}|F_i-O_i|",
         "interpretation": (
             "Lower values indicate better forecast accuracy. "
             "A value of zero represents a perfect forecast."
@@ -73,7 +72,7 @@ SCORE_DEFINITIONS = {
             "values and observations. It gives greater weight "
             "to large errors."
         ),
-        "formula": r"RMSE = \sqrt{\frac{1}{N}\sum_{i=1}^{N}(F_i-O_i)^2}",
+        "formula": r"RMSE = \\sqrt{\\frac{1}{N}\\sum_{i=1}^{N}(F_i-O_i)^2}",
         "interpretation": (
             "Lower values indicate better forecast performance. "
             "RMSE is particularly sensitive to large forecast errors."
@@ -88,8 +87,8 @@ SCORE_DEFINITIONS = {
             "strength and direction of the linear relationship "
             "between forecast values and observations."
         ),
-        "formula": r"r = \frac{\sum(F_i-\bar F)(O_i-\bar O)}"
-                   r"{\sqrt{\sum(F_i-\bar F)^2\sum(O_i-\bar O)^2}}",
+        "formula": r"r = \\frac{\\sum(F_i-\\bar F)(O_i-\\bar O)}"
+                   r"{\\sqrt{\\sum(F_i-\\bar F)^2\\sum(O_i-\\bar O)^2}}",
         "interpretation": (
             "Values range from -1 to +1. A value close to +1 "
             "indicates a strong positive linear relationship, "
@@ -106,45 +105,53 @@ SCORE_DEFINITIONS = {
 # --------------------------------------------------
 
 @st.cache_data
-def load_data():
 
+def load_data():
+    """Incarca toate seturile complete de date din output, pentru fiecare data."""
     results = []
 
-    for json_file in sorted(
-        OUTPUT_DIR.glob("verification_metrics_*.json")
-    ):
+    for json_file in sorted(OUTPUT_DIR.glob("verification_metrics_*.json")):
         with open(json_file, "r", encoding="utf-8") as f:
             metrics = json.load(f)
 
-        date = metrics["valid_date"]
+        # Numele fisierelor datate foloseste YYYYMMDD; valid_date din JSON
+        # este utilizata pentru afisare si pentru compatibilitate.
+        date = metrics.get("valid_date")
+        if not date:
+            continue
 
-        csv_file = OUTPUT_DIR / f"verification_grid_{date.replace('-', '')}.csv"
+        date_key = pd.to_datetime(date).strftime("%Y%m%d")
+        csv_file = OUTPUT_DIR / f"verification_grid_{date_key}.csv"
+        map_file = OUTPUT_DIR / f"verification_map_{date_key}.png"
 
         if csv_file.exists():
             results.append({
                 "date": date,
                 "metrics": metrics,
-                "csv": csv_file
+                "csv": csv_file,
+                "map": map_file if map_file.exists() else None
             })
 
-    # Compatibilitate cu fisierele actuale, fara data in nume
-    if not results:
-        if JSON_FILE.exists() and CSV_FILE.exists():
-            with open(JSON_FILE, "r", encoding="utf-8") as f:
-                metrics = json.load(f)
+    # Compatibilitate cu setul curent de fisiere, fara data in nume.
+    if JSON_FILE.exists() and CSV_FILE.exists():
+        with open(JSON_FILE, "r", encoding="utf-8") as f:
+            metrics = json.load(f)
 
+        legacy_date = metrics["valid_date"]
+        if not any(item["date"] == legacy_date for item in results):
             results.append({
-                "date": metrics["valid_date"],
+                "date": legacy_date,
                 "metrics": metrics,
-                "csv": CSV_FILE
+                "csv": CSV_FILE,
+                "map": MAP_FILE if MAP_FILE.exists() else None
             })
 
     if not results:
         raise FileNotFoundError(
-            "Nu exista rezultate de validare."
+            "Nu exista seturi complete de validare (metrics JSON si grid CSV) in output."
         )
 
-    return results
+    return sorted(results, key=lambda item: pd.to_datetime(item["date"]), reverse=True)
 
 
 # --------------------------------------------------
@@ -299,9 +306,12 @@ except Exception as error:
     st.stop()
 
 
-# Selector data validarii
-available_dates = [item["date"] for item in results]
+# --------------------------------------------------
+# SIDEBAR / CONFIGURARE
+# --------------------------------------------------
+st.sidebar.header("Configurare")
 
+available_dates = [item["date"] for item in results]
 selected_date = st.sidebar.selectbox(
     "Data validarii",
     available_dates,
@@ -316,27 +326,6 @@ selected_result = next(
 df = pd.read_csv(selected_result["csv"])
 metrics = selected_result["metrics"]
 
-
-
-# Eliminam punctele din afara Romaniei
-# Acestea au valori NaN in CSV.
-
-valid = df.dropna(
-    subset=["ECMWF_C", "EOBS_C", "error_C"]
-).copy()
-
-if valid.empty:
-    st.warning("Nu exista puncte valide pentru afisare.")
-    st.stop()
-
-
-# --------------------------------------------------
-# SIDEBAR
-# --------------------------------------------------
-
-st.sidebar.header("Configurare")
-
-
 map_options = {
     "Temperatura ECMWF": "ECMWF_C",
     "Temperatura E-OBS": "EOBS_C",
@@ -349,16 +338,23 @@ selected_map = st.sidebar.selectbox(
     list(map_options.keys())
 )
 
-
 st.sidebar.divider()
-
 st.sidebar.header("Verification Scores")
-
 selected_score = st.sidebar.selectbox(
     "Select a verification score:",
     list(SCORE_DEFINITIONS.keys())
 )
 
+
+# Eliminam punctele din afara Romaniei
+# Acestea au valori NaN in CSV.
+valid = df.dropna(
+    subset=["ECMWF_C", "EOBS_C", "error_C"]
+).copy()
+
+if valid.empty:
+    st.warning("Nu exista puncte valide pentru afisare.")
+    st.stop()
 
 
 # --------------------------------------------------
@@ -489,8 +485,6 @@ st.pyplot(fig)
 plt.close(fig)
 
 
-
-
 # --------------------------------------------------
 # SCATTER PLOT
 # --------------------------------------------------
@@ -506,16 +500,15 @@ plt.close(fig_scatter)
 
 
 # --------------------------------------------------
-# HARTA EXISTENTA
+# HARTA EXISTENTA PENTRU DATA SELECTATA
 # --------------------------------------------------
 
-if MAP_FILE.exists():
-
+selected_map_file = selected_result["map"]
+if selected_map_file is not None and selected_map_file.exists():
     with st.expander("Harta initiala de validare"):
-
         st.image(
-            str(MAP_FILE),
-            caption="verification_map.png",
+            str(selected_map_file),
+            caption=selected_map_file.name,
             use_container_width=True
         )
 
@@ -557,4 +550,3 @@ st.markdown("---")
 st.caption(
     "NWP Verification | ECMWF vs E-OBS | Romania"
 )
-
