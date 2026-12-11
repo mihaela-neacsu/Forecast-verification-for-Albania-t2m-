@@ -4,13 +4,13 @@ from pathlib import Path
 import xarray as xr
 import numpy as np
 
-# Calea catre fisierul GRIB
+# Path to the GRIB file
 BASE_DIR = Path(__file__).resolve().parent.parent
 grib_file = BASE_DIR / "data" / "ecmwf" / (
     "ecmwf_2t_valid_20260617_run_00.grib"
 )
 
-# Citirea GRIB
+# Read the GRIB file
 ds = xr.open_dataset(
     grib_file,
     engine="cfgrib",
@@ -19,22 +19,22 @@ ds = xr.open_dataset(
     }
 )
 
-print("\nSTRUCTURA DATASET ECMWF")
+print("\nECMWF DATASET STRUCTURE")
 print(ds)
 
-print("\nVARIABILE DISPONIBILE")
+print("\nAVAILABLE VARIABLES")
 print(list(ds.data_vars))
 
-# Temperatura la 2m
+# 2 m temperature
 temperature = ds["t2m"]
 
-print("\nINFORMATII TEMPERATURA")
-print("Dimensiuni:", temperature.dims)
-print("Forma:", temperature.shape)
-print("Unitati:", temperature.attrs.get("units"))
+print("\nTEMPERATURE INFORMATION")
+print("Dimensions:", temperature.dims)
+print("Shape:", temperature.shape)
+print("Units:", temperature.attrs.get("units"))
 
-# Statistici pentru fiecare pas
-print("\nSTATISTICI PE FIECARE PAS")
+# Statistics for each time step
+print("\nSTATISTICS FOR EACH TIME STEP")
 
 for i in range(temperature.shape[0]):
     field = temperature.isel(step=i)
@@ -42,10 +42,10 @@ for i in range(temperature.shape[0]):
     values = field.values
     valid = values[np.isfinite(values)]
 
-    print(f"\nPas: {i}")
-    print(f"Minim: {np.min(valid):.2f} K")
-    print(f"Maxim: {np.max(valid):.2f} K")
-    print(f"Medie: {np.mean(valid):.2f} K")
+    print(f"\nStep: {i}")
+    print(f"Minimum: {np.min(valid):.2f} K")
+    print(f"Maximum: {np.max(valid):.2f} K")
+    print(f"Mean: {np.mean(valid):.2f} K")
 
 ds.close()
 

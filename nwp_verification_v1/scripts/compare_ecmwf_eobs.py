@@ -16,12 +16,12 @@ import cartopy.io.shapereader as shpreader
 from shapely.geometry import Point
 
 # --------------------------------------------------
-# CONTURUL ALBANIEI
+# ALBANIA BOUNDARY
 # --------------------------------------------------
 
 def get_albania_geometry():
 
-    print("Citire contur Albania...")
+    print("Loading Albania boundary...")
 
     shp = shpreader.natural_earth(
         resolution="10m",
@@ -34,19 +34,19 @@ def get_albania_geometry():
     for record in reader.records():
 
         if record.attributes.get("ADMIN") == "Albania":
-            print("Contur Albania identificat.")
+            print("Albania boundary found.")
             return record.geometry
 
-    raise RuntimeError("Nu am identificat Albania in setul geografic.")
+    raise RuntimeError("Albania was not found in the geographic dataset.")
 
 
 # --------------------------------------------------
-# MASCA GEOGRAFICA
+# GEOGRAPHIC MASK
 # --------------------------------------------------
 
 def create_albania_mask(data, geometry):
 
-    print("Construire masca geografica...")
+    print("Creating geographic mask...")
 
     latitudes = data.latitude.values
     longitudes = data.longitude.values
@@ -72,13 +72,13 @@ def create_albania_mask(data, geometry):
         dims=("latitude", "longitude")
     )
 
-    print("Puncte in interiorul Albaniei:", int(mask.sum()))
+    print("Grid points inside Albania:", int(mask.sum()))
 
     return mask_da
 
 
 # --------------------------------------------------
-# DESENARE CONTUR
+# DRAW BOUNDARY
 # --------------------------------------------------
 
 def draw_albania_boundary(ax, geometry):
@@ -101,7 +101,7 @@ def draw_albania_boundary(ax, geometry):
         )
 
 # --------------------------------------------------
-# CONFIGURARE
+# CONFIGURATION
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -109,7 +109,7 @@ ECMWF_DIR = BASE_DIR / "data" / "ecmwf"
 EOBS_DIR = BASE_DIR / "data" / "eobs"
 OUTPUT_DIR = BASE_DIR / "output"
 
-# Domeniul geografic, cu o mica margine pentru interpolare
+# Geographic domain with a small margin for interpolation
 LAT_MIN = 39.3
 LAT_MAX = 43.0
 LON_MIN = 18.8
@@ -117,28 +117,28 @@ LON_MAX = 21.4
 
 
 def parse_valid_date(value):
-    """Valideaza data primita din linia de comanda (format YYYY-MM-DD)."""
+    """Validate the date provided on the command line (YYYY-MM-DD)."""
     try:
         return datetime.strptime(value, "%Y-%m-%d").date()
     except ValueError as exc:
         raise argparse.ArgumentTypeError(
-            "Data trebuie sa fie valida si in formatul YYYY-MM-DD (ex. 2026-06-01)."
+            "The date must be valid and use the YYYY-MM-DD format (e.g. 2026-06-01)."
         ) from exc
 
 
 # --------------------------------------------------
-# CITIRE ECMWF
+# READ ECMWF
 # --------------------------------------------------
 
 def read_ecmwf(valid_date):
 
-    print("Citire ECMWF...")
+    print("Reading ECMWF data...")
 
     date_compact = valid_date.strftime("%Y%m%d")
     ecmwf_file = ECMWF_DIR / f"ecmwf_2t_valid_{date_compact}_run_00.grib"
 
     if not ecmwf_file.exists():
-        raise FileNotFoundError(f"Nu exista fisierul ECMWF: {ecmwf_file}")
+        raise FileNotFoundError(f"ECMWF file not found: {ecmwf_file}")
 
     ds = xr.open_dataset(
         ecmwf_file,
@@ -146,10 +146,10 @@ def read_ecmwf(valid_date):
         backend_kwargs={"indexpath": ""}
     )
 
-    # Temperatura in Kelvin -> Celsius
+    # Convert temperature from Kelvin to Celsius
     t2m = ds["t2m"] - 273.15
 
-    # Media celor patru ore
+    # Average the four time steps
     t2m_daily = t2m.mean(dim="step", skipna=True)
 
     t2m_daily.name = "ECMWF"
@@ -158,62 +158,62 @@ def read_ecmwf(valid_date):
 
     ds.close()
 
-    print("ECMWF citit.")
+    print("ECMWF data loaded.")
     return result
 
 
 # --------------------------------------------------
-# CITIRE E-OBS
+# READ E-OBS
 # --------------------------------------------------
 
 def read_eobs(valid_date):
 
-    print("Identificare fisier E-OBS...")
+    print("Locating E-OBS file...")
 
     files = list(EOBS_DIR.glob("*.nc"))
 
     if not files:
         raise FileNotFoundError(
-            f"Nu exista fisiere NetCDF in {EOBS_DIR}"
+            f"No NetCDF files found in {EOBS_DIR}"
         )
 
     if len(files) > 1:
-        print("Atentie: exista mai multe fisiere NetCDF.")
-        print("Folosim:", files[0].name)
+        print("Warning: multiple NetCDF files found.")
+        print("Using:", files[0].name)
 
     eobs_file = files[0]
 
-    print("Fisier E-OBS:", eobs_file.name)
-    print("Extragere data si regiune...")
+    print("E-OBS file:", eobs_file.name)
+    print("Extracting date and region...")
 
     ds = xr.open_dataset(eobs_file)
 
-    # Selectam ziua si o zona usor mai larga
-    # decat domeniul ECMWF, pentru interpolare
+    # Select the day and a region slightly larger than the ECMWF domain
+    # to support interpolation.
     tg = ds["tg"].sel(
         time=valid_date.isoformat(),
         latitude=slice(LAT_MIN, LAT_MAX),
         longitude=slice(LON_MIN, LON_MAX)
     )
 
-    # Incarcam doar subsetul selectat
+    # Load only the selected subset
     result = tg.load()
 
     ds.close()
 
     result.name = "EOBS"
 
-    print("E-OBS citit.")
+    print("E-OBS data loaded.")
     return result
 
 
 # --------------------------------------------------
-# INTERPOLARE PE GRILA ECMWF
+# INTERPOLATE TO THE ECMWF GRID
 # --------------------------------------------------
 
 def align_grids(ecmwf, eobs):
 
-    print("Interpolare E-OBS pe grila ECMWF...")
+    print("Interpolating E-OBS onto the ECMWF grid...")
 
     eobs_interp = eobs.interp(
         latitude=ecmwf.latitude,
@@ -225,12 +225,12 @@ def align_grids(ecmwf, eobs):
 
 
 # --------------------------------------------------
-# CALCUL INDICATORI
+# CALCULATE METRICS
 # --------------------------------------------------
 
 def calculate_metrics(ecmwf, eobs, valid_date):
 
-    print("Calcul indicatori statistici...")
+    print("Calculating verification metrics...")
 
     model = np.asarray(ecmwf.values).ravel()
     obs = np.asarray(eobs.values).ravel()
@@ -242,7 +242,7 @@ def calculate_metrics(ecmwf, eobs, valid_date):
 
     if len(model) < 2:
         raise ValueError(
-            "Nu exista suficiente perechi valide pentru verificare."
+            "There are not enough valid pairs for verification."
         )
 
     errors = model - obs
@@ -267,7 +267,7 @@ def calculate_metrics(ecmwf, eobs, valid_date):
 
 
 # --------------------------------------------------
-# SALVARE REZULTATE
+# SAVE RESULTS
 # --------------------------------------------------
 
 def save_results(ecmwf, eobs, metrics, valid_date):
@@ -275,13 +275,13 @@ def save_results(ecmwf, eobs, metrics, valid_date):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     date_compact = valid_date.strftime("%Y%m%d")
 
-    # JSON cu indicatorii
+    # Save metrics as JSON
     json_file = OUTPUT_DIR / f"verification_metrics_{date_compact}.json"
 
     with open(json_file, "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=4, ensure_ascii=False)
 
-    # CSV cu valorile din fiecare punct al grilei
+    # Save values for each grid point as CSV
     df = pd.DataFrame({
         "valid_date": valid_date.isoformat(),
         "latitude": ecmwf.latitude.values.repeat(
@@ -300,22 +300,22 @@ def save_results(ecmwf, eobs, metrics, valid_date):
     csv_file = OUTPUT_DIR / f"verification_grid_{date_compact}.csv"
     df.to_csv(csv_file, index=False)
 
-    print("Rezultate salvate:")
+    print("Results saved:")
     print(json_file)
     print(csv_file)
 
 
 # --------------------------------------------------
-# HARTA COMPARATIVA
+# COMPARISON MAP
 # --------------------------------------------------
 
 def create_plot(ecmwf, eobs, albania, valid_date):
 
-    print("Generare harta...")
+    print("Generating map...")
 
     difference = ecmwf - eobs
 
-    # Limitele comune pentru primele doua harti
+    # Use common limits for the first two maps
     temperature_values = np.concatenate([
         np.asarray(ecmwf.values).ravel(),
         np.asarray(eobs.values).ravel()
@@ -323,17 +323,17 @@ def create_plot(ecmwf, eobs, albania, valid_date):
     temperature_values = temperature_values[np.isfinite(temperature_values)]
 
     if len(temperature_values) == 0:
-        raise ValueError("Nu exista valori finite pentru temperaturi.")
+        raise ValueError("No finite temperature values are available.")
 
     temperature_min = float(np.nanmin(temperature_values))
     temperature_max = float(np.nanmax(temperature_values))
 
-    # Limite simetrice pentru biasul de-a lungul valorii zero
+    # Use symmetric limits around zero for the bias map
     difference_values = np.asarray(difference.values).ravel()
     difference_values = difference_values[np.isfinite(difference_values)]
 
     if len(difference_values) == 0:
-        raise ValueError("Nu exista valori finite pentru diferenta ECMWF - E-OBS.")
+        raise ValueError("No finite values are available for the ECMWF - E-OBS difference.")
 
     difference_limit = float(np.nanmax(np.abs(difference_values)))
     if difference_limit == 0:
@@ -345,10 +345,10 @@ def create_plot(ecmwf, eobs, albania, valid_date):
         constrained_layout=True
     )
 
-    # Primele doua harti: aceeasi palette, aceleasi limite
+    # First two maps: same color palette and limits
     for ax, (data, title) in zip(axes[:2], [
-        (ecmwf, "ECMWF - temperatura medie aproximata (°C)"),
-        (eobs, "E-OBS - temperatura medie zilnica (°C)")
+        (ecmwf, "ECMWF - approximate daily mean temperature (°C)"),
+        (eobs, "E-OBS - daily mean temperature (°C)")
     ]):
         image = ax.pcolormesh(
             data.longitude,
@@ -365,12 +365,12 @@ def create_plot(ecmwf, eobs, albania, valid_date):
         ax.set_ylim(39.3, 43.0)
         ax.set_aspect("equal")
         ax.set_title(title, fontsize=9)
-        ax.set_xlabel("Longitudine")
-        ax.set_ylabel("Latitudine")
+        ax.set_xlabel("Longitude")
+        ax.set_ylabel("Latitude")
 
         fig.colorbar(image, ax=ax, shrink=0.8)
 
-    # A treia harta: albastru-negativ, alb-la-zero, rosu-pozitiv
+    # Third map: blue for negative values, white at zero, red for positive values
     difference_axis = axes[2]
     difference_image = difference_axis.pcolormesh(
         difference.longitude,
@@ -389,9 +389,9 @@ def create_plot(ecmwf, eobs, albania, valid_date):
     difference_axis.set_xlim(18.8, 21.4)
     difference_axis.set_ylim(39.3, 43.0)
     difference_axis.set_aspect("equal")
-    difference_axis.set_title("Bias spatial ECMWF - E-OBS (°C)", fontsize=9)
-    difference_axis.set_xlabel("Longitudine")
-    difference_axis.set_ylabel("Latitudine")
+    difference_axis.set_title("Spatial ECMWF - E-OBS bias (°C)", fontsize=9)
+    difference_axis.set_xlabel("Longitude")
+    difference_axis.set_ylabel("Latitude")
 
     fig.colorbar(difference_image, ax=difference_axis, shrink=0.8)
 
@@ -406,22 +406,22 @@ def create_plot(ecmwf, eobs, albania, valid_date):
     fig.savefig(output_file, dpi=180)
     plt.close(fig)
 
-    print("Harta salvata:", output_file)
+    print("Map saved:", output_file)
 
 
 # --------------------------------------------------
-# PROGRAM PRINCIPAL
+# MAIN PROGRAM
 # --------------------------------------------------
 
 def main():
 
     parser = argparse.ArgumentParser(
-        description="Compara temperatura ECMWF si E-OBS pentru o zi specificata."
+        description="Compare ECMWF and E-OBS temperature for a specified day."
     )
     parser.add_argument(
         "valid_date",
         type=parse_valid_date,
-        help="Data de validitate in format YYYY-MM-DD (ex. 2026-06-01)."
+        help="Valid date in YYYY-MM-DD format (e.g. 2026-06-01)."
     )
     valid_date = parser.parse_args().valid_date
 
@@ -431,13 +431,13 @@ def main():
     eobs = read_eobs(valid_date)
 
     eobs_interp = align_grids(ecmwf, eobs)
-    # Identificam granita Albaniei
+    # Find Albania's boundary
     albania = get_albania_geometry()
 
-    # Construim masca pe grila ECMWF
+    # Build a mask on the ECMWF grid
     mask = create_albania_mask(ecmwf, albania)
 
-    # Eliminam punctele din afara Albaniei
+    # Exclude points outside Albania
     ecmwf = ecmwf.where(mask)
     eobs_interp = eobs_interp.where(mask)
 
@@ -456,13 +456,13 @@ def main():
 
     create_plot(ecmwf, eobs_interp, albania, valid_date)
 
-    print("\nREZULTATE VALIDARE")
+    print("\nVERIFICATION RESULTS")
     print("------------------")
 
     for key, value in metrics.items():
         print(f"{key}: {value}")
 
-    print("\nProcesare finalizata.")
+    print("\nProcessing complete.")
 
 
 if __name__ == "__main__":

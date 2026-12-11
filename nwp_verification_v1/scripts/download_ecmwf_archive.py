@@ -8,33 +8,33 @@ from pathlib import Path
 from ecmwfapi import ECMWFService
 
 
-# Directorul proiectului: scripts/../data/ecmwf/
+# Project directory: scripts/../data/ecmwf/
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = PROJECT_DIR / "data" / "ecmwf"
 
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
-        description="Descarca temperatura la 2m din arhiva ECMWF MARS."
+        description="Download 2 m temperature from the ECMWF MARS archive."
     )
 
     parser.add_argument(
         "--valid-date",
         required=True,
-        help="Data valida a prognozei, format YYYY-MM-DD"
+        help="Forecast valid date in YYYY-MM-DD format"
     )
 
     parser.add_argument(
         "--run",
         choices=["00", "06", "12", "18"],
         default="00",
-        help="Ora initializarii modelului UTC (implicit: 00)"
+        help="Model initialization time in UTC (default: 00)"
     )
 
     parser.add_argument(
         "--grid",
         default="0.25/0.25",
-        help="Rezolutia grilei, implicit 0.25/0.25 grade"
+        help="Grid resolution in degrees (default: 0.25/0.25)"
     )
 
     return parser.parse_args()
@@ -43,10 +43,10 @@ def parse_arguments():
 def main():
     args = parse_arguments()
 
-    # Validarea datei
+    # Validate the date
     valid_date = date.fromisoformat(args.valid_date)
 
-    # Initializarea este in ziua precedenta
+    # Initialize the forecast on the previous day
     init_date = valid_date - timedelta(days=1)
 
     init_datetime = datetime(
@@ -56,10 +56,10 @@ def main():
         int(args.run)
     )
 
-    # Orele UTC pentru care dorim prognoza
+    # UTC hours for which to retrieve the forecast
     valid_hours = [0, 6, 12, 18]
 
-    # Calculul pasilor de prognoza
+    # Calculate forecast steps
     steps = []
 
     for hour in valid_hours:
@@ -78,7 +78,7 @@ def main():
 
     step_string = "/".join(steps)
 
-    # Directorul de iesire
+    # Output directory
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     target = OUTPUT_DIR / (
@@ -87,11 +87,11 @@ def main():
     )
 
     if target.exists():
-        print(f"Fisierul exista deja: {target}")
-        print("Sterge-l sau redenumeste-l daca doresti o noua descarcare.")
+        print(f"File already exists: {target}")
+        print("Delete or rename it if you want to download a new file.")
         return
 
-    # Cererea MARS
+    # MARS request
     request = {
         "class": "od",
         "stream": "oper",
@@ -102,34 +102,34 @@ def main():
         "date": init_date.strftime("%Y%m%d"),
         "time": args.run,
         "step": step_string,
-        # Nord / Vest / Sud / Est
+        # North / West / South / East
         "area": "43.0/18.8/39.3/21.4",
         "grid": args.grid
     }
 
-    print("Cerere ECMWF MARS")
+    print("ECMWF MARS request")
     print("------------------")
-    print(f"Data initializarii: {init_date}")
-    print(f"Rulare UTC:         {args.run}")
-    print(f"Data valida:        {valid_date}")
-    print(f"Parametru:          2t (167.128)")
-    print(f"Pasii prognozei:    {step_string}")
-    print(f"Grila:              {args.grid}")
-    print(f"Fisier destinatie:  {target}")
+    print(f"Initialization date: {init_date}")
+    print(f"Run time (UTC):      {args.run}")
+    print(f"Valid date:          {valid_date}")
+    print("Parameter:           2t (167.128)")
+    print(f"Forecast steps:      {step_string}")
+    print(f"Grid:                {args.grid}")
+    print(f"Output file:         {target}")
     print("------------------")
 
-    # Conectare la serviciul MARS
+    # Connect to the MARS service
     server = ECMWFService("mars")
 
-    # Descarcare
+    # Download data
     server.execute(request, str(target))
 
     if target.exists() and target.stat().st_size > 0:
-        print("\nDescarcare finalizata.")
-        print(f"Fisier: {target}")
-        print(f"Dimensiune: {target.stat().st_size / 1024**2:.2f} MB")
+        print("\nDownload complete.")
+        print(f"File: {target}")
+        print(f"Size: {target.stat().st_size / 1024**2:.2f} MB")
     else:
-        raise RuntimeError("Descarcarea nu a generat un fisier valid.")
+        raise RuntimeError("The download did not produce a valid file.")
 
 
 if __name__ == "__main__":

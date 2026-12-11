@@ -5,24 +5,24 @@ import xarray as xr
 BASE_DIR = Path(__file__).resolve().parent.parent
 EOBS_DIR = BASE_DIR / "data" / "eobs"
 
-# Cautam fisierul NetCDF descarcat
+# Find the downloaded NetCDF file
 files = list(EOBS_DIR.glob("*.nc"))
 
 if not files:
     raise FileNotFoundError(
-        f"Nu exista fisiere NetCDF in {EOBS_DIR}"
+        f"No NetCDF files found in {EOBS_DIR}"
     )
 
 eobs_file = files[0]
 
-print("Fisier E-OBS:", eobs_file)
+print("E-OBS file:", eobs_file)
 
 ds = xr.open_dataset(eobs_file)
 
-print("\nSTRUCTURA DATASET E-OBS")
+print("\nE-OBS DATASET STRUCTURE")
 print(ds)
 
-print("\nVARIABILE DISPONIBILE")
+print("\nAVAILABLE VARIABLES")
 for name in ds.data_vars:
     print(
         name,
@@ -30,22 +30,22 @@ for name in ds.data_vars:
         ds[name].attrs
     )
 
-print("\nCOORDONATE")
+print("\nCOORDINATES")
 for name in ds.coords:
     print(name, ds[name].values[:5])
 
-# Verificam data de interes
+# Check the requested date
 if "time" in ds.coords:
     requested_date = "2026-06-17"
 
     try:
         selected = ds.sel(time=requested_date)
 
-        print("\nDATA SELECTATA:", requested_date)
+        print("\nSELECTED DATE:", requested_date)
         print(selected)
 
     except KeyError:
-        print("\nData nu exista in fisierul E-OBS.")
+        print("\nThe requested date is not available in the E-OBS file.")
 
 ds.close()
 

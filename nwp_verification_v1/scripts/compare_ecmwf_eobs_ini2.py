@@ -15,7 +15,7 @@ from shapely.geometry import Point
 
 
 # --------------------------------------------------
-# CONFIGURARE
+# CONFIGURATION
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -30,7 +30,7 @@ OUTPUT_DIR = BASE_DIR / "output"
 
 VALID_DATE = "2026-06-17"
 
-# Domeniul geografic, cu o mica margine pentru interpolare
+# Geographic domain with a small margin for interpolation
 LAT_MIN = 39.3
 LAT_MAX = 43.0
 LON_MIN = 18.8
@@ -49,7 +49,7 @@ def get_albania_geometry():
         if record.attributes.get("ADMIN") == "Albania":
             return record.geometry
 
-    raise RuntimeError("Nu am identificat Albania in setul geografic.")
+    raise RuntimeError("Albania was not found in the geographic dataset.")
 
 
 def create_albania_mask(data, geometry):
@@ -69,12 +69,12 @@ def create_albania_mask(data, geometry):
 
 
 # --------------------------------------------------
-# CITIRE ECMWF
+# READ ECMWF
 # --------------------------------------------------
 
 def read_ecmwf():
 
-    print("Citire ECMWF...")
+    print("Reading ECMWF data...")
 
     ds = xr.open_dataset(
         ECMWF_FILE,
@@ -82,10 +82,10 @@ def read_ecmwf():
         backend_kwargs={"indexpath": ""}
     )
 
-    # Temperatura in Kelvin -> Celsius
+    # Convert temperature from Kelvin to Celsius
     t2m = ds["t2m"] - 273.15
 
-    # Media celor patru ore
+    # Average the four time steps
     t2m_daily = t2m.mean(dim="step", skipna=True)
 
     t2m_daily.name = "ECMWF"
@@ -94,62 +94,62 @@ def read_ecmwf():
 
     ds.close()
 
-    print("ECMWF citit.")
+    print("ECMWF data loaded.")
     return result
 
 
 # --------------------------------------------------
-# CITIRE E-OBS
+# READ E-OBS
 # --------------------------------------------------
 
 def read_eobs():
 
-    print("Identificare fisier E-OBS...")
+    print("Locating E-OBS file...")
 
     files = list(EOBS_DIR.glob("*.nc"))
 
     if not files:
         raise FileNotFoundError(
-            f"Nu exista fisiere NetCDF in {EOBS_DIR}"
+            f"No NetCDF files found in {EOBS_DIR}"
         )
 
     if len(files) > 1:
-        print("Atentie: exista mai multe fisiere NetCDF.")
-        print("Folosim:", files[0].name)
+        print("Warning: multiple NetCDF files found.")
+        print("Using:", files[0].name)
 
     eobs_file = files[0]
 
-    print("Fisier E-OBS:", eobs_file.name)
-    print("Extragere data si regiune...")
+    print("E-OBS file:", eobs_file.name)
+    print("Extracting date and region...")
 
     ds = xr.open_dataset(eobs_file)
 
-    # Selectam ziua si o zona usor mai larga
-    # decat domeniul ECMWF, pentru interpolare
+    # Select the day and a region slightly larger than the ECMWF domain
+    # to support interpolation.
     tg = ds["tg"].sel(
         time=VALID_DATE,
         latitude=slice(LAT_MIN, LAT_MAX),
         longitude=slice(LON_MIN, LON_MAX)
     )
 
-    # Incarcam doar subsetul selectat
+    # Load only the selected subset
     result = tg.load()
 
     ds.close()
 
     result.name = "EOBS"
 
-    print("E-OBS citit.")
+    print("E-OBS data loaded.")
     return result
 
 
 # --------------------------------------------------
-# INTERPOLARE PE GRILA ECMWF
+# INTERPOLATE TO THE ECMWF GRID
 # --------------------------------------------------
 
 def align_grids(ecmwf, eobs):
 
-    print("Interpolare E-OBS pe grila ECMWF...")
+    print("Interpolating E-OBS onto the ECMWF grid...")
 
     eobs_interp = eobs.interp(
         latitude=ecmwf.latitude,
@@ -161,12 +161,12 @@ def align_grids(ecmwf, eobs):
 
 
 # --------------------------------------------------
-# CALCUL INDICATORI
+# CALCULATE METRICS
 # --------------------------------------------------
 
 def calculate_metrics(ecmwf, eobs):
 
-    print("Calcul indicatori statistici...")
+    print("Calculating verification metrics...")
 
     model = np.asarray(ecmwf.values).ravel()
     obs = np.asarray(eobs.values).ravel()
@@ -178,7 +178,7 @@ def calculate_metrics(ecmwf, eobs):
 
     if len(model) < 2:
         raise ValueError(
-            "Nu exista suficiente perechi valide pentru verificare."
+            "There are not enough valid pairs for verification."
         )
 
     errors = model - obs
@@ -203,20 +203,20 @@ def calculate_metrics(ecmwf, eobs):
 
 
 # --------------------------------------------------
-# SALVARE REZULTATE
+# SAVE RESULTS
 # --------------------------------------------------
 
 def save_results(ecmwf, eobs, metrics):
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # JSON cu indicatorii
+    # Save metrics as JSON
     json_file = OUTPUT_DIR / "verification_metrics.json"
 
     with open(json_file, "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=4, ensure_ascii=False)
 
-    # CSV cu valorile din fiecare punct al grilei
+    # Save values for each grid point as CSV
     df = pd.DataFrame({
         "latitude": ecmwf.latitude.values.repeat(
             len(ecmwf.longitude)
@@ -234,18 +234,18 @@ def save_results(ecmwf, eobs, metrics):
     csv_file = OUTPUT_DIR / "verification_grid.csv"
     df.to_csv(csv_file, index=False)
 
-    print("Rezultate salvate:")
+    print("Results saved:")
     print(json_file)
     print(csv_file)
 
 
 # --------------------------------------------------
-# HARTA COMPARATIVA
+# COMPARISON MAP
 # --------------------------------------------------
 
 def create_plot(ecmwf, eobs):
 
-    print("Generare harta...")
+    print("Generating map...")
 
     difference = ecmwf - eobs
 
@@ -256,9 +256,9 @@ def create_plot(ecmwf, eobs):
     )
 
     plots = [
-        (ecmwf, "ECMWF - temperatura medie aproximata (°C)"),
-        (eobs, "E-OBS - temperatura medie zilnica (°C)"),
-        (difference, "Bias spatial ECMWF - E-OBS (°C)")
+        (ecmwf, "ECMWF - approximate daily mean temperature (°C)"),
+        (eobs, "E-OBS - daily mean temperature (°C)"),
+        (difference, "Spatial ECMWF - E-OBS bias (°C)")
     ]
 
     for ax, (data, title) in zip(axes, plots):
@@ -271,8 +271,8 @@ def create_plot(ecmwf, eobs):
         )
 
         ax.set_title(title, fontsize=9)
-        ax.set_xlabel("Longitudine")
-        ax.set_ylabel("Latitudine")
+        ax.set_xlabel("Longitude")
+        ax.set_ylabel("Latitude")
 
         fig.colorbar(image, ax=ax, shrink=0.8)
 
@@ -286,11 +286,11 @@ def create_plot(ecmwf, eobs):
     fig.savefig(output_file, dpi=180)
     plt.close(fig)
 
-    print("Harta salvata:", output_file)
+    print("Map saved:", output_file)
 
 
 # --------------------------------------------------
-# PROGRAM PRINCIPAL
+# MAIN PROGRAM
 # --------------------------------------------------
 
 def main():
@@ -322,13 +322,13 @@ def main():
         eobs_interp
     )
 
-    print("\nREZULTATE VALIDARE")
+    print("\nVERIFICATION RESULTS")
     print("------------------")
 
     for key, value in metrics.items():
         print(f"{key}: {value}")
 
-    print("\nProcesare finalizata.")
+    print("\nProcessing complete.")
 
 
 if __name__ == "__main__":

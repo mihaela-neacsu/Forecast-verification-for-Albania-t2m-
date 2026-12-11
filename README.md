@@ -1,16 +1,16 @@
-# Verificarea prognozelor numerice - Albania
+# Numerical Weather Forecast Verification - Albania
 
-Proiectul compară temperatura medie zilnică la 2 m din prognoza ECMWF cu
-observațiile E-OBS pentru Albania. Grila de analiză este limitată la
-conturul țării, iar aplicația Streamlit afișează indicatorii și hărțile
-pentru rezultatele generate.
+This project compares daily mean 2 m temperature from ECMWF forecasts with
+E-OBS observations over Albania. The analysis grid is restricted to the
+country's boundaries, and the Streamlit app displays verification metrics
+and maps for the generated results.
 
-## Generarea rezultatelor
+## Generating results
 
-Instalați dependențele folosite de scripturile din `nwp_verification_v1`
-(inclusiv `streamlit`, `xarray`, `cfgrib`, `eccodes`, `cartopy`, `shapely`,
-`scipy`, `matplotlib`, `pandas`, `numpy`, `requests`, `tqdm` și
-`ecmwf-api-client`), apoi:
+Install the dependencies used by the scripts in `nwp_verification_v1`
+(including `streamlit`, `xarray`, `cfgrib`, `eccodes`, `cartopy`, `shapely`,
+`scipy`, `matplotlib`, `pandas`, `numpy`, `requests`, `tqdm`, and
+`ecmwf-api-client`), then run:
 
 ```bash
 cd nwp_verification_v1
@@ -20,6 +20,6 @@ python scripts/compare_ecmwf_eobs.py YYYY-MM-DD
 streamlit run app.py
 ```
 
-Descărcarea din arhiva ECMWF poate necesita acces/configurare MARS. Datele
-E-OBS și ECMWF nu sunt incluse în repository; scripturile salvează
-rezultatele generate în `nwp_verification_v1/output/`.
+Downloading from the ECMWF archive may require MARS access and
+configuration. E-OBS and ECMWF data are not included in this repository;
+the scripts save generated results to `nwp_verification_v1/output/`.

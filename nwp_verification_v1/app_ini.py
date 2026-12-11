@@ -11,7 +11,7 @@ import cartopy.io.shapereader as shpreader
 
 
 # --------------------------------------------------
-# CONFIGURARE
+# CONFIGURATION
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -30,17 +30,17 @@ st.set_page_config(
 
 
 # --------------------------------------------------
-# CITIRE DATE
+# LOAD DATA
 # --------------------------------------------------
 
 @st.cache_data
 def load_data():
 
     if not CSV_FILE.exists():
-        raise FileNotFoundError(f"Nu exista: {CSV_FILE}")
+        raise FileNotFoundError(f"File not found: {CSV_FILE}")
 
     if not JSON_FILE.exists():
-        raise FileNotFoundError(f"Nu exista: {JSON_FILE}")
+        raise FileNotFoundError(f"File not found: {JSON_FILE}")
 
     df = pd.read_csv(CSV_FILE)
 
@@ -51,7 +51,7 @@ def load_data():
 
 
 # --------------------------------------------------
-# CONTUR ALBANIA
+# ALBANIA BOUNDARY
 # --------------------------------------------------
 
 @st.cache_resource
@@ -70,11 +70,11 @@ def get_albania_geometry():
         if record.attributes.get("ADMIN") == "Albania":
             return record.geometry
 
-    raise RuntimeError("Conturul Albaniei nu a fost gasit.")
+    raise RuntimeError("The boundary for Albania was not found.")
 
 
 # --------------------------------------------------
-# HARTA
+# MAP
 # --------------------------------------------------
 
 def plot_map(df, column, title, cmap, unit, bias=False):
@@ -113,7 +113,7 @@ def plot_map(df, column, title, cmap, unit, bias=False):
             edgecolors="none"
         )
 
-    # Contur Albania
+    # Albania boundary
     polygons = (
         list(geometry.geoms)
         if geometry.geom_type == "MultiPolygon"
@@ -127,8 +127,8 @@ def plot_map(df, column, title, cmap, unit, bias=False):
     ax.set_xlim(18.8, 21.4)
     ax.set_ylim(39.3, 43.0)
 
-    ax.set_xlabel("Longitudine")
-    ax.set_ylabel("Latitudine")
+    ax.set_xlabel("Longitude")
+    ax.set_ylabel("Latitude")
     ax.set_title(title, fontsize=14, fontweight="bold")
 
     ax.grid(True, linestyle=":", alpha=0.2)
@@ -142,7 +142,7 @@ def plot_map(df, column, title, cmap, unit, bias=False):
 
 
 # --------------------------------------------------
-# GRAFIC SCATTER
+# SCATTER PLOT
 # --------------------------------------------------
 
 def plot_scatter(df):
@@ -166,11 +166,11 @@ def plot_scatter(df):
         [minimum, maximum],
         [minimum, maximum],
         "k--",
-        label="Concordanta perfecta"
+        label="Perfect agreement"
     )
 
-    ax.set_xlabel("ECMWF temperatura (°C)")
-    ax.set_ylabel("E-OBS temperatura (°C)")
+    ax.set_xlabel("ECMWF temperature (°C)")
+    ax.set_ylabel("E-OBS temperature (°C)")
     ax.set_title("ECMWF vs E-OBS")
 
     ax.grid(True, alpha=0.3)
@@ -184,32 +184,31 @@ def plot_scatter(df):
 
 
 # --------------------------------------------------
-# INTERFATA PRINCIPALA
+# MAIN INTERFACE
 # --------------------------------------------------
 
 st.title("🌦️ NWP Verification - Albania")
 
 st.markdown(
-    "### Verificarea prognozei ECMWF fata de E-OBS"
+    "### ECMWF forecast verification against E-OBS"
 )
 
 try:
     df, metrics = load_data()
 
 except Exception as error:
-    st.error(f"Eroare la citirea datelor: {error}")
+    st.error(f"Error reading data: {error}")
     st.stop()
 
 
-# Eliminam punctele din afara Albaniei
-# Acestea au valori NaN in CSV.
+# Exclude points outside Albania; these have NaN values in the CSV.
 
 valid = df.dropna(
     subset=["ECMWF_C", "EOBS_C", "error_C"]
 ).copy()
 
 if valid.empty:
-    st.warning("Nu exista puncte valide pentru afisare.")
+    st.warning("There are no valid points to display.")
     st.stop()
 
 
@@ -217,31 +216,31 @@ if valid.empty:
 # SIDEBAR
 # --------------------------------------------------
 
-st.sidebar.header("Configurare")
+st.sidebar.header("Settings")
 
 st.sidebar.write(
-    f"Data validarii: {metrics['valid_date']}"
+    f"Verification date: {metrics['valid_date']}"
 )
 
 map_options = {
-    "Temperatura ECMWF": "ECMWF_C",
-    "Temperatura E-OBS": "EOBS_C",
+    "ECMWF temperature": "ECMWF_C",
+    "E-OBS temperature": "EOBS_C",
     "Bias ECMWF - E-OBS": "error_C",
-    "Eroare absoluta": "absolute_error"
+    "Absolute error": "absolute_error"
 }
 
 selected_map = st.sidebar.selectbox(
-    "Selecteaza campul:",
+    "Select a field:",
     list(map_options.keys())
 )
 
 
 # --------------------------------------------------
-# INDICATORI
+# METRICS
 # --------------------------------------------------
 
 st.subheader(
-    f"Indicatori statistici - {metrics['valid_date']}"
+    f"Statistical metrics - {metrics['valid_date']}"
 )
 
 c1, c2, c3, c4 = st.columns(4)
@@ -262,18 +261,18 @@ c3.metric(
 )
 
 c4.metric(
-    "CORELATIE",
+    "CORRELATION",
     f"{metrics['correlation']:.3f}"
 )
 
 
 st.caption(
-    f"Puncte valide in Albania: {len(valid)}"
+    f"Valid points in Albania: {len(valid)}"
 )
 
 
 # --------------------------------------------------
-# HARTA SELECTATA
+# SELECTED MAP
 # --------------------------------------------------
 
 st.divider()
@@ -286,28 +285,28 @@ if column == "absolute_error":
 
     valid["absolute_error"] = np.abs(valid["error_C"])
 
-    title = "Eroare absoluta ECMWF - E-OBS"
+    title = "Absolute error: ECMWF - E-OBS"
     cmap = "magma"
     unit = "°C"
     is_bias = False
 
 elif column == "ECMWF_C":
 
-    title = "Temperatura ECMWF la 2m"
+    title = "ECMWF 2 m temperature"
     cmap = "viridis"
     unit = "°C"
     is_bias = False
 
 elif column == "EOBS_C":
 
-    title = "Temperatura E-OBS"
+    title = "E-OBS temperature"
     cmap = "viridis"
     unit = "°C"
     is_bias = False
 
 else:
 
-    title = "Bias ECMWF - E-OBS"
+    title = "ECMWF - E-OBS bias"
     cmap = "RdBu_r"
     unit = "°C"
     is_bias = True
@@ -332,7 +331,7 @@ plt.close(fig)
 
 st.divider()
 
-st.subheader("Comparatie ECMWF vs E-OBS")
+st.subheader("ECMWF vs E-OBS comparison")
 
 fig_scatter = plot_scatter(valid)
 
@@ -341,12 +340,12 @@ plt.close(fig_scatter)
 
 
 # --------------------------------------------------
-# HARTA EXISTENTA
+# EXISTING MAP
 # --------------------------------------------------
 
 if MAP_FILE.exists():
 
-    with st.expander("Harta initiala de validare"):
+    with st.expander("Original verification map"):
 
         st.image(
             str(MAP_FILE),
@@ -356,10 +355,10 @@ if MAP_FILE.exists():
 
 
 # --------------------------------------------------
-# TABEL DATE
+# DATA TABLE
 # --------------------------------------------------
 
-with st.expander("Vezi valorile numerice"):
+with st.expander("View numeric values"):
 
     st.dataframe(
         valid[
@@ -376,11 +375,11 @@ with st.expander("Vezi valorile numerice"):
 
 
 # --------------------------------------------------
-# DESCARCARE CSV
+# DOWNLOAD CSV
 # --------------------------------------------------
 
 st.download_button(
-    label="Descarca rezultatele CSV",
+    label="Download CSV results",
     data=valid.to_csv(index=False).encode("utf-8"),
     file_name=f"verification_{metrics['valid_date']}.csv",
     mime="text/csv"

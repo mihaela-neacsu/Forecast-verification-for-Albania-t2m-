@@ -10,7 +10,7 @@ import cartopy.io.shapereader as shpreader
 
 
 # --------------------------------------------------
-# CONFIGURARE
+# CONFIGURATION
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -29,7 +29,7 @@ st.set_page_config(
 
 
 # --------------------------------------------------
-# DEFINITII SCORURI - ENGLEZA
+# SCORE DEFINITIONS - ENGLISH
 # --------------------------------------------------
 
 SCORE_DEFINITIONS = {
@@ -101,21 +101,21 @@ SCORE_DEFINITIONS = {
 }
 
 # --------------------------------------------------
-# CITIRE DATE
+# LOAD DATA
 # --------------------------------------------------
 
 @st.cache_data
 
 def load_data():
-    """Incarca toate seturile complete de date din output, pentru fiecare data."""
+    """Load all complete dated datasets from the output directory."""
     results = []
 
     for json_file in sorted(OUTPUT_DIR.glob("verification_metrics_*.json")):
         with open(json_file, "r", encoding="utf-8") as f:
             metrics = json.load(f)
 
-        # Numele fisierelor datate foloseste YYYYMMDD; valid_date din JSON
-        # este utilizata pentru afisare si pentru compatibilitate.
+        # Dated filenames use YYYYMMDD; valid_date from the JSON is used
+        # for display and compatibility.
         date = metrics.get("valid_date")
         if not date:
             continue
@@ -132,7 +132,7 @@ def load_data():
                 "map": map_file if map_file.exists() else None
             })
 
-    # Compatibilitate cu setul curent de fisiere, fara data in nume.
+    # Support the current undated filenames for backward compatibility.
     if JSON_FILE.exists() and CSV_FILE.exists():
         with open(JSON_FILE, "r", encoding="utf-8") as f:
             metrics = json.load(f)
@@ -148,14 +148,14 @@ def load_data():
 
     if not results:
         raise FileNotFoundError(
-            "Nu exista seturi complete de validare (metrics JSON si grid CSV) in output."
+            "No complete verification datasets (metrics JSON and grid CSV) were found in output."
         )
 
     return sorted(results, key=lambda item: pd.to_datetime(item["date"]), reverse=True)
 
 
 # --------------------------------------------------
-# CONTUR ALBANIA
+# ALBANIA BOUNDARY
 # --------------------------------------------------
 
 @st.cache_resource
@@ -174,11 +174,11 @@ def get_albania_geometry():
         if record.attributes.get("ADMIN") == "Albania":
             return record.geometry
 
-    raise RuntimeError("Conturul Albaniei nu a fost gasit.")
+    raise RuntimeError("The boundary for Albania was not found.")
 
 
 # --------------------------------------------------
-# HARTA
+# MAP
 # --------------------------------------------------
 
 def plot_map(df, column, title, cmap, unit, bias=False):
@@ -217,7 +217,7 @@ def plot_map(df, column, title, cmap, unit, bias=False):
             edgecolors="none"
         )
 
-    # Contur Albania
+    # Albania boundary
     polygons = (
         list(geometry.geoms)
         if geometry.geom_type == "MultiPolygon"
@@ -231,8 +231,8 @@ def plot_map(df, column, title, cmap, unit, bias=False):
     ax.set_xlim(18.8, 21.4)
     ax.set_ylim(39.3, 43.0)
 
-    ax.set_xlabel("Longitudine")
-    ax.set_ylabel("Latitudine")
+    ax.set_xlabel("Longitude")
+    ax.set_ylabel("Latitude")
     ax.set_title(title, fontsize=14, fontweight="bold")
 
     ax.grid(True, linestyle=":", alpha=0.4)
@@ -246,7 +246,7 @@ def plot_map(df, column, title, cmap, unit, bias=False):
 
 
 # --------------------------------------------------
-# GRAFIC SCATTER
+# SCATTER PLOT
 # --------------------------------------------------
 
 def plot_scatter(df):
@@ -270,11 +270,11 @@ def plot_scatter(df):
         [minimum, maximum],
         [minimum, maximum],
         "k--",
-        label="Concordanta perfecta"
+        label="Perfect agreement"
     )
 
-    ax.set_xlabel("ECMWF temperatura (°C)")
-    ax.set_ylabel("E-OBS temperatura (°C)")
+    ax.set_xlabel("ECMWF temperature (°C)")
+    ax.set_ylabel("E-OBS temperature (°C)")
     ax.set_title("ECMWF vs E-OBS")
 
     ax.grid(True, alpha=0.3)
@@ -288,13 +288,13 @@ def plot_scatter(df):
 
 
 # --------------------------------------------------
-# INTERFATA PRINCIPALA
+# MAIN INTERFACE
 # --------------------------------------------------
 
 st.title("🌦️ NWP Verification - Albania")
 
 st.markdown(
-    "### Verificarea prognozei ECMWF fata de E-OBS"
+    "### ECMWF forecast verification against E-OBS"
 )
 
 
@@ -302,18 +302,18 @@ try:
     results = load_data()
 
 except Exception as error:
-    st.error(f"Eroare la citirea datelor: {error}")
+    st.error(f"Error reading data: {error}")
     st.stop()
 
 
 # --------------------------------------------------
-# SIDEBAR / CONFIGURARE
+# SIDEBAR / SETTINGS
 # --------------------------------------------------
-st.sidebar.header("Configurare")
+st.sidebar.header("Settings")
 
 available_dates = [item["date"] for item in results]
 selected_date = st.sidebar.selectbox(
-    "Data validarii",
+    "Verification date",
     available_dates,
     format_func=lambda d: pd.to_datetime(d).strftime("%d.%m.%Y")
 )
@@ -327,14 +327,14 @@ df = pd.read_csv(selected_result["csv"])
 metrics = selected_result["metrics"]
 
 map_options = {
-    "Temperatura ECMWF": "ECMWF_C",
-    "Temperatura E-OBS": "EOBS_C",
+    "ECMWF temperature": "ECMWF_C",
+    "E-OBS temperature": "EOBS_C",
     "Bias ECMWF - E-OBS": "error_C",
-    "Eroare absoluta": "absolute_error"
+    "Absolute error": "absolute_error"
 }
 
 selected_map = st.sidebar.selectbox(
-    "Selecteaza campul:",
+    "Select a field:",
     list(map_options.keys())
 )
 
@@ -346,28 +346,27 @@ selected_score = st.sidebar.selectbox(
 )
 
 
-# Eliminam punctele din afara Albaniei
-# Acestea au valori NaN in CSV.
+# Exclude points outside Albania; these have NaN values in the CSV.
 valid = df.dropna(
     subset=["ECMWF_C", "EOBS_C", "error_C"]
 ).copy()
 
 if valid.empty:
-    st.warning("Nu exista puncte valide pentru afisare.")
+    st.warning("There are no valid points to display.")
     st.stop()
 
 # --------------------------------------------------
-# VALORI PENTRU COORDONATE INTRODUSE
+# VALUES AT ENTERED COORDINATES
 # --------------------------------------------------
 
 st.divider()
-st.subheader("Valori pentru coordonate")
+st.subheader("Values at coordinates")
 
 coord_col1, coord_col2, coord_col3 = st.columns(3)
 
 with coord_col1:
     target_lat = st.number_input(
-        "Latitudine",
+        "Latitude",
         min_value=39.3,
         max_value=43.0,
         value=41.3275,
@@ -377,7 +376,7 @@ with coord_col1:
 
 with coord_col2:
     target_lon = st.number_input(
-        "Longitudine",
+        "Longitude",
         min_value=18.8,
         max_value=21.4,
         value=19.8187,
@@ -387,11 +386,11 @@ with coord_col2:
 
 with coord_col3:
     method = st.selectbox(
-        "Metoda",
-        ["Cel mai apropiat punct", "Interpolare din 4 puncte"]
+        "Method",
+        ["Nearest point", "Interpolation from 4 points"]
     )
 
-# Distanța geografică aproximativă, calculată cu formula haversine.
+# Approximate geographic distance calculated using the haversine formula.
 latitudes = np.radians(valid["latitude"].to_numpy(dtype=float))
 longitudes = np.radians(valid["longitude"].to_numpy(dtype=float))
 target_lat_rad = np.radians(target_lat)
@@ -408,19 +407,19 @@ distances_km = 6371.0 * 2 * np.arcsin(np.sqrt(a))
 
 nearest_indices = np.argsort(distances_km)[:min(4, len(valid))]
 neighbors = valid.iloc[nearest_indices].copy()
-neighbors["distanta_km"] = distances_km[nearest_indices]
+neighbors["distance_km"] = distances_km[nearest_indices]
 
 value_columns = ["ECMWF_C", "EOBS_C", "error_C"]
 
-if method == "Cel mai apropiat punct":
+if method == "Nearest point":
     estimated_values = neighbors.iloc[0][value_columns]
     st.caption(
-        f"Punctul folosit este la {neighbors.iloc[0]['distanta_km']:.2f} km."
+        f"The selected point is {neighbors.iloc[0]['distance_km']:.2f} km away."
     )
 else:
     neighbor_distances = distances_km[nearest_indices]
 
-    # Dacă ținta coincide cu un punct al grilei, folosește direct valoarea lui.
+    # Use the grid-point value directly when the target matches it exactly.
     exact_match = np.where(neighbor_distances < 1e-6)[0]
 
     if len(exact_match):
@@ -434,29 +433,29 @@ else:
         )
         estimated_values = pd.Series(estimated_values, index=value_columns)
 
-    st.caption("Valorile sunt estimate prin ponderarea celor mai apropiate 4 puncte.")
+    st.caption("Values are estimated by weighting the 4 nearest points.")
 
 st.write({
-    "Latitudine": target_lat,
-    "Longitudine": target_lon,
+    "Latitude": target_lat,
+    "Longitude": target_lon,
     "ECMWF (°C)": float(estimated_values["ECMWF_C"]),
     "E-OBS (°C)": float(estimated_values["EOBS_C"]),
     "Bias (°C)": float(estimated_values["error_C"]),
 })
 
-st.caption("Puncte de grilă luate în calcul:")
+st.caption("Grid points used:")
 st.dataframe(
     neighbors[
-        ["latitude", "longitude", "distanta_km"] + value_columns
+        ["latitude", "longitude", "distance_km"] + value_columns
     ],
     use_container_width=True
 )
 # --------------------------------------------------
-# INDICATORI
+# METRICS
 # --------------------------------------------------
 
 st.subheader(
-    f"Indicatori statistici - {metrics['valid_date']}"
+    f"Statistical metrics - {metrics['valid_date']}"
 )
 
 c1, c2, c3, c4 = st.columns(4)
@@ -477,18 +476,18 @@ c3.metric(
 )
 
 c4.metric(
-    "CORELATIE",
+    "CORRELATION",
     f"{metrics['correlation']:.3f}"
 )
 
 
 st.caption(
-    f"Puncte valide in Albania: {len(valid)}"
+    f"Valid points in Albania: {len(valid)}"
 )
 
 
 # --------------------------------------------------
-# EXPLICATIA SCORULUI SELECTAT
+# SELECTED SCORE DETAILS
 # --------------------------------------------------
 
 score = SCORE_DEFINITIONS[selected_score]
@@ -526,7 +525,7 @@ st.metric(
 
 
 # --------------------------------------------------
-# HARTA SELECTATA
+# SELECTED MAP
 # --------------------------------------------------
 
 st.divider()
@@ -539,28 +538,28 @@ if column == "absolute_error":
 
     valid["absolute_error"] = np.abs(valid["error_C"])
 
-    title = "Eroare absoluta ECMWF - E-OBS"
+    title = "Absolute error: ECMWF - E-OBS"
     cmap = "magma"
     unit = "°C"
     is_bias = False
 
 elif column == "ECMWF_C":
 
-    title = "Temperatura ECMWF la 2m"
+    title = "ECMWF 2 m temperature"
     cmap = "viridis"
     unit = "°C"
     is_bias = False
 
 elif column == "EOBS_C":
 
-    title = "Temperatura E-OBS"
+    title = "E-OBS temperature"
     cmap = "viridis"
     unit = "°C"
     is_bias = False
 
 else:
 
-    title = "Bias ECMWF - E-OBS"
+    title = "ECMWF - E-OBS bias"
     cmap = "RdBu_r"
     unit = "°C"
     is_bias = True
@@ -585,7 +584,7 @@ plt.close(fig)
 
 st.divider()
 
-st.subheader("Comparatie ECMWF vs E-OBS")
+st.subheader("ECMWF vs E-OBS comparison")
 
 fig_scatter = plot_scatter(valid)
 
@@ -594,12 +593,12 @@ plt.close(fig_scatter)
 
 
 # --------------------------------------------------
-# HARTA EXISTENTA PENTRU DATA SELECTATA
+# EXISTING MAP FOR THE SELECTED DATE
 # --------------------------------------------------
 
 selected_map_file = selected_result["map"]
 if selected_map_file is not None and selected_map_file.exists():
-    with st.expander("Harta initiala de validare"):
+    with st.expander("Original verification map"):
         st.image(
             str(selected_map_file),
             caption=selected_map_file.name,
@@ -608,10 +607,10 @@ if selected_map_file is not None and selected_map_file.exists():
 
 
 # --------------------------------------------------
-# TABEL DATE
+# DATA TABLE
 # --------------------------------------------------
 
-with st.expander("Vezi valorile numerice"):
+with st.expander("View numeric values"):
 
     st.dataframe(
         valid[
@@ -628,11 +627,11 @@ with st.expander("Vezi valorile numerice"):
 
 
 # --------------------------------------------------
-# DESCARCARE CSV
+# DOWNLOAD CSV
 # --------------------------------------------------
 
 st.download_button(
-    label="Descarca rezultatele CSV",
+    label="Download CSV results",
     data=valid.to_csv(index=False).encode("utf-8"),
     file_name=f"verification_{metrics['valid_date']}.csv",
     mime="text/csv"
