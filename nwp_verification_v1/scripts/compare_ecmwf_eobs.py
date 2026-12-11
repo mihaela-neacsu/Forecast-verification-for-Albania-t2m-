@@ -16,12 +16,12 @@ import cartopy.io.shapereader as shpreader
 from shapely.geometry import Point
 
 # --------------------------------------------------
-# CONTURUL ROMANIEI
+# CONTURUL ALBANIEI
 # --------------------------------------------------
 
-def get_romania_geometry():
+def get_albania_geometry():
 
-    print("Citire contur Romania...")
+    print("Citire contur Albania...")
 
     shp = shpreader.natural_earth(
         resolution="10m",
@@ -33,18 +33,18 @@ def get_romania_geometry():
 
     for record in reader.records():
 
-        if record.attributes.get("ADMIN") == "Romania":
-            print("Contur Romania identificat.")
+        if record.attributes.get("ADMIN") == "Albania":
+            print("Contur Albania identificat.")
             return record.geometry
 
-    raise RuntimeError("Nu am identificat Romania in setul geografic.")
+    raise RuntimeError("Nu am identificat Albania in setul geografic.")
 
 
 # --------------------------------------------------
 # MASCA GEOGRAFICA
 # --------------------------------------------------
 
-def create_romania_mask(data, geometry):
+def create_albania_mask(data, geometry):
 
     print("Construire masca geografica...")
 
@@ -72,7 +72,7 @@ def create_romania_mask(data, geometry):
         dims=("latitude", "longitude")
     )
 
-    print("Puncte in interiorul Romaniei:", int(mask.sum()))
+    print("Puncte in interiorul Albaniei:", int(mask.sum()))
 
     return mask_da
 
@@ -81,7 +81,7 @@ def create_romania_mask(data, geometry):
 # DESENARE CONTUR
 # --------------------------------------------------
 
-def draw_romania_boundary(ax, geometry):
+def draw_albania_boundary(ax, geometry):
 
     polygons = (
         list(geometry.geoms)
@@ -110,10 +110,10 @@ EOBS_DIR = BASE_DIR / "data" / "eobs"
 OUTPUT_DIR = BASE_DIR / "output"
 
 # Domeniul geografic, cu o mica margine pentru interpolare
-LAT_MIN = 43.3
-LAT_MAX = 48.7
-LON_MIN = 19.8
-LON_MAX = 30.7
+LAT_MIN = 39.3
+LAT_MAX = 43.0
+LON_MIN = 18.8
+LON_MAX = 21.4
 
 
 def parse_valid_date(value):
@@ -309,7 +309,7 @@ def save_results(ecmwf, eobs, metrics, valid_date):
 # HARTA COMPARATIVA
 # --------------------------------------------------
 
-def create_plot(ecmwf, eobs, romania, valid_date):
+def create_plot(ecmwf, eobs, albania, valid_date):
 
     print("Generare harta...")
 
@@ -360,9 +360,9 @@ def create_plot(ecmwf, eobs, romania, valid_date):
             vmax=temperature_max
         )
 
-        draw_romania_boundary(ax, romania)
-        ax.set_xlim(20, 30)
-        ax.set_ylim(43.5, 48.5)
+        draw_albania_boundary(ax, albania)
+        ax.set_xlim(18.8, 21.4)
+        ax.set_ylim(39.3, 43.0)
         ax.set_aspect("equal")
         ax.set_title(title, fontsize=9)
         ax.set_xlabel("Longitudine")
@@ -385,9 +385,9 @@ def create_plot(ecmwf, eobs, romania, valid_date):
         )
     )
 
-    draw_romania_boundary(difference_axis, romania)
-    difference_axis.set_xlim(20, 30)
-    difference_axis.set_ylim(43.5, 48.5)
+    draw_albania_boundary(difference_axis, albania)
+    difference_axis.set_xlim(18.8, 21.4)
+    difference_axis.set_ylim(39.3, 43.0)
     difference_axis.set_aspect("equal")
     difference_axis.set_title("Bias spatial ECMWF - E-OBS (°C)", fontsize=9)
     difference_axis.set_xlabel("Longitudine")
@@ -431,13 +431,13 @@ def main():
     eobs = read_eobs(valid_date)
 
     eobs_interp = align_grids(ecmwf, eobs)
-    # Identificam granita Romaniei
-    romania = get_romania_geometry()
+    # Identificam granita Albaniei
+    albania = get_albania_geometry()
 
     # Construim masca pe grila ECMWF
-    mask = create_romania_mask(ecmwf, romania)
+    mask = create_albania_mask(ecmwf, albania)
 
-    # Eliminam punctele din afara Romaniei
+    # Eliminam punctele din afara Albaniei
     ecmwf = ecmwf.where(mask)
     eobs_interp = eobs_interp.where(mask)
 
@@ -454,7 +454,7 @@ def main():
         valid_date
     )
 
-    create_plot(ecmwf, eobs_interp, romania, valid_date)
+    create_plot(ecmwf, eobs_interp, albania, valid_date)
 
     print("\nREZULTATE VALIDARE")
     print("------------------")

@@ -10,6 +10,9 @@ import xarray as xr
 import matplotlib.pyplot as plt
 from scipy.stats import pearsonr
 
+import cartopy.io.shapereader as shpreader
+from shapely.geometry import Point
+
 
 # --------------------------------------------------
 # CONFIGURARE
@@ -28,10 +31,41 @@ OUTPUT_DIR = BASE_DIR / "output"
 VALID_DATE = "2026-06-17"
 
 # Domeniul geografic, cu o mica margine pentru interpolare
-LAT_MIN = 43.3
-LAT_MAX = 48.7
-LON_MIN = 19.8
-LON_MAX = 30.7
+LAT_MIN = 39.3
+LAT_MAX = 43.0
+LON_MIN = 18.8
+LON_MAX = 21.4
+
+
+def get_albania_geometry():
+    shp = shpreader.natural_earth(
+        resolution="10m",
+        category="cultural",
+        name="admin_0_countries"
+    )
+    reader = shpreader.Reader(shp)
+
+    for record in reader.records():
+        if record.attributes.get("ADMIN") == "Albania":
+            return record.geometry
+
+    raise RuntimeError("Nu am identificat Albania in setul geografic.")
+
+
+def create_albania_mask(data, geometry):
+    latitudes = data.latitude.values
+    longitudes = data.longitude.values
+    mask = np.zeros((len(latitudes), len(longitudes)), dtype=bool)
+
+    for i, lat in enumerate(latitudes):
+        for j, lon in enumerate(longitudes):
+            mask[i, j] = geometry.covers(Point(float(lon), float(lat)))
+
+    return xr.DataArray(
+        mask,
+        coords={"latitude": data.latitude, "longitude": data.longitude},
+        dims=("latitude", "longitude")
+    )
 
 
 # --------------------------------------------------
@@ -267,6 +301,10 @@ def main():
     eobs = read_eobs()
 
     eobs_interp = align_grids(ecmwf, eobs)
+    albania = get_albania_geometry()
+    mask = create_albania_mask(ecmwf, albania)
+    ecmwf = ecmwf.where(mask)
+    eobs_interp = eobs_interp.where(mask)
 
     metrics, _ = calculate_metrics(
         ecmwf,

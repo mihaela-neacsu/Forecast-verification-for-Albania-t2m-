@@ -23,7 +23,7 @@ MAP_FILE = OUTPUT_DIR / "verification_map.png"
 
 
 st.set_page_config(
-    page_title="NWP Verification - Romania",
+    page_title="NWP Verification - Albania",
     page_icon="🌦️",
     layout="wide"
 )
@@ -51,11 +51,11 @@ def load_data():
 
 
 # --------------------------------------------------
-# CONTUR ROMANIA
+# CONTUR ALBANIA
 # --------------------------------------------------
 
 @st.cache_resource
-def get_romania_geometry():
+def get_albania_geometry():
 
     shp = shpreader.natural_earth(
         resolution="10m",
@@ -67,10 +67,10 @@ def get_romania_geometry():
 
     for record in reader.records():
 
-        if record.attributes.get("ADMIN") == "Romania":
+        if record.attributes.get("ADMIN") == "Albania":
             return record.geometry
 
-    raise RuntimeError("Conturul Romaniei nu a fost gasit.")
+    raise RuntimeError("Conturul Albaniei nu a fost gasit.")
 
 
 # --------------------------------------------------
@@ -79,7 +79,7 @@ def get_romania_geometry():
 
 def plot_map(df, column, title, cmap, unit, bias=False):
 
-    geometry = get_romania_geometry()
+    geometry = get_albania_geometry()
 
     fig, ax = plt.subplots(figsize=(10, 8))
 
@@ -113,7 +113,7 @@ def plot_map(df, column, title, cmap, unit, bias=False):
             edgecolors="none"
         )
 
-    # Contur Romania
+    # Contur Albania
     polygons = (
         list(geometry.geoms)
         if geometry.geom_type == "MultiPolygon"
@@ -124,8 +124,8 @@ def plot_map(df, column, title, cmap, unit, bias=False):
         x, y = polygon.exterior.xy
         ax.plot(x, y, color="black", linewidth=1.3)
 
-    ax.set_xlim(20, 30.5)
-    ax.set_ylim(43.5, 48.5)
+    ax.set_xlim(18.8, 21.4)
+    ax.set_ylim(39.3, 43.0)
 
     ax.set_xlabel("Longitudine")
     ax.set_ylabel("Latitudine")
@@ -187,7 +187,7 @@ def plot_scatter(df):
 # INTERFATA PRINCIPALA
 # --------------------------------------------------
 
-st.title("🌦️ NWP Verification - Romania")
+st.title("🌦️ NWP Verification - Albania")
 
 st.markdown(
     "### Verificarea prognozei ECMWF fata de E-OBS"
@@ -201,7 +201,7 @@ except Exception as error:
     st.stop()
 
 
-# Eliminam punctele din afara Romaniei
+# Eliminam punctele din afara Albaniei
 # Acestea au valori NaN in CSV.
 
 valid = df.dropna(
@@ -268,7 +268,7 @@ c4.metric(
 
 
 st.caption(
-    f"Puncte valide in Romania: {len(valid)}"
+    f"Puncte valide in Albania: {len(valid)}"
 )
 
 
@@ -390,6 +390,6 @@ st.download_button(
 st.markdown("---")
 
 st.caption(
-    "NWP Verification | ECMWF vs E-OBS | Romania"
+    "NWP Verification | ECMWF vs E-OBS | Albania"
 )
 

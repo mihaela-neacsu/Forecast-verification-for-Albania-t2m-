@@ -103,7 +103,7 @@ def main():
         "time": args.run,
         "step": step_string,
         # Nord / Vest / Sud / Est
-        "area": "48.5/20.0/43.5/30.5",
+        "area": "43.0/18.8/39.3/21.4",
         "grid": args.grid
     }
 
